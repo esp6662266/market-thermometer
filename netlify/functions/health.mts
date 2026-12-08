@@ -1,0 +1,44 @@
+import type { Config } from "@netlify/functions";
+import { getEnvConfigSummary } from "./lib/collector.ts";
+import { readCachedDashboard } from "./lib/storage.ts";
+
+export default async () => {
+  const cached = await readCachedDashboard();
+  const env = getEnvConfigSummary();
+
+  return Response.json(
+    {
+      ok: true,
+      envConfigured: env,
+      cachePresent: cached !== null,
+      updatedAtKst: cached?.payload.updatedAtKst ?? null,
+      sources: cached
+        ? {
+            marginLoan: cached.payload.indicators.marginLoan.source,
+            investorDeposit: cached.payload.indicators.investorDeposit.source,
+            unsettled: cached.payload.indicators.unsettled.source,
+            futuresDeposit: cached.payload.indicators.futuresDeposit.source,
+            fearGreed: cached.payload.indicators.fearGreed.source,
+            vix: cached.payload.indicators.vix.source,
+            dram:
+              cached.payload.dram.variants[cached.payload.dram.defaultVariant]
+                ?.source ?? "fallback",
+            hanRiver:
+              cached.payload.hanRiver.stations[
+                cached.payload.hanRiver.defaultStation
+              ]?.source ?? "fallback",
+          }
+        : null,
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    }
+  );
+};
+
+export const config: Config = {
+  path: "/api/health",
+  method: ["GET"],
+};
