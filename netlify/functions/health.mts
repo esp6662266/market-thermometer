@@ -9,6 +9,7 @@ export default async () => {
   return Response.json(
     {
       ok: true,
+      keylessMode: true,
       envConfigured: env,
       cachePresent: cached !== null,
       updatedAtKst: cached?.payload.updatedAtKst ?? null,
@@ -16,8 +17,8 @@ export default async () => {
         ? {
             marginLoan: cached.payload.indicators.marginLoan.source,
             investorDeposit: cached.payload.indicators.investorDeposit.source,
-            unsettled: cached.payload.indicators.unsettled.source,
-            futuresDeposit: cached.payload.indicators.futuresDeposit.source,
+            usdKrw: cached.payload.indicators.usdKrw.source,
+            us10y: cached.payload.indicators.us10y.source,
             fearGreed: cached.payload.indicators.fearGreed.source,
             vix: cached.payload.indicators.vix.source,
             dram:

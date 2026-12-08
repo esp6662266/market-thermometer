@@ -3,6 +3,7 @@ import { collectDram } from "./collectors/dram.ts";
 import { collectFearGreed } from "./collectors/fearGreed.ts";
 import { collectHanRiver } from "./collectors/hanRiver.ts";
 import { collectKofia } from "./collectors/kofia.ts";
+import { collectUs10y, collectUsdKrw } from "./collectors/macro.ts";
 import { collectVix } from "./collectors/vix.ts";
 import { createSeedDashboard, formatKstDateTime } from "./seedData.ts";
 import { readCachedDashboard, writeCachedDashboard } from "./storage.ts";
@@ -22,24 +23,29 @@ export async function collectAllIndicators(): Promise<DashboardPayload> {
   const cached = await readCachedDashboard();
   const prev = cached?.payload ?? createSeedDashboard();
 
-  const dataGoKrKey = getEnv("DATA_GO_KR_API_KEY");
   const seoulApiKey = getEnv("SEOUL_OPEN_API_KEY");
   const fredApiKey = getEnv("FRED_API_KEY");
-  const dramFeedUrl = getEnv("DRAM_DATA_URL");
 
-  const [kofiaRes, fearGreedRes, vixRes, dramRes, hanRiverRes] =
-    await Promise.allSettled([
-      collectKofia(dataGoKrKey, {
-        marginLoan: prev.indicators.marginLoan,
-        investorDeposit: prev.indicators.investorDeposit,
-        unsettled: prev.indicators.unsettled,
-        futuresDeposit: prev.indicators.futuresDeposit,
-      }),
-      collectFearGreed(prev.indicators.fearGreed),
-      collectVix(fredApiKey, prev.indicators.vix),
-      collectDram(dramFeedUrl, prev.dram),
-      collectHanRiver(seoulApiKey, prev.hanRiver),
-    ]);
+  const [
+    kofiaRes,
+    usdKrwRes,
+    us10yRes,
+    fearGreedRes,
+    vixRes,
+    dramRes,
+    hanRiverRes,
+  ] = await Promise.allSettled([
+    collectKofia({
+      marginLoan: prev.indicators.marginLoan,
+      investorDeposit: prev.indicators.investorDeposit,
+    }),
+    collectUsdKrw(prev.indicators.usdKrw),
+    collectUs10y(prev.indicators.us10y),
+    collectFearGreed(prev.indicators.fearGreed),
+    collectVix(fredApiKey, prev.indicators.vix),
+    collectDram(prev.dram),
+    collectHanRiver(seoulApiKey, prev.hanRiver),
+  ]);
 
   const kofia =
     kofiaRes.status === "fulfilled"
@@ -47,8 +53,6 @@ export async function collectAllIndicators(): Promise<DashboardPayload> {
       : {
           marginLoan: prev.indicators.marginLoan,
           investorDeposit: prev.indicators.investorDeposit,
-          unsettled: prev.indicators.unsettled,
-          futuresDeposit: prev.indicators.futuresDeposit,
         };
 
   const now = new Date();
@@ -57,6 +61,14 @@ export async function collectAllIndicators(): Promise<DashboardPayload> {
     updatedAtKst: formatKstDateTime(now),
     indicators: {
       ...kofia,
+      usdKrw:
+        usdKrwRes.status === "fulfilled"
+          ? usdKrwRes.value
+          : prev.indicators.usdKrw,
+      us10y:
+        us10yRes.status === "fulfilled"
+          ? us10yRes.value
+          : prev.indicators.us10y,
       fearGreed:
         fearGreedRes.status === "fulfilled"
           ? fearGreedRes.value
@@ -74,9 +86,7 @@ export async function collectAllIndicators(): Promise<DashboardPayload> {
 
 export function getEnvConfigSummary() {
   return {
-    DATA_GO_KR_API_KEY: Boolean(getEnv("DATA_GO_KR_API_KEY")),
     SEOUL_OPEN_API_KEY: Boolean(getEnv("SEOUL_OPEN_API_KEY")),
     FRED_API_KEY: Boolean(getEnv("FRED_API_KEY")),
-    DRAM_DATA_URL: Boolean(getEnv("DRAM_DATA_URL")),
   };
 }

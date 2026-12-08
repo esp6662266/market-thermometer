@@ -81,7 +81,7 @@ function generateDailySeries(opts: {
   min: number;
   max: number;
   volatility: number;
-  peakAt?: number; // 0..1 normalized index
+  peakAt?: number;
   peakBoost?: number;
   endDate?: Date;
 }): TimePoint[] {
@@ -99,7 +99,6 @@ function generateDailySeries(opts: {
     const dayMs = endUtcDay - i * 86400 * 1000;
     const d = new Date(dayMs);
     const dow = d.getUTCDay();
-    // Skip weekends for financial market series
     if (dow === 0 || dow === 6) continue;
 
     const progress = (opts.days - 1 - i) / Math.max(1, opts.days - 1);
@@ -119,7 +118,6 @@ function generateDailySeries(opts: {
     });
   }
 
-  // Anchor the last point to endValue for visual consistency
   if (points.length >= 2) {
     points[points.length - 1].value = opts.endValue;
   }
@@ -174,23 +172,22 @@ export function classifyFearGreed(score: number): string {
 }
 
 export function createSeedKofiaBundle() {
-  // Values in 조원 for marginLoan, investorDeposit, futuresDeposit; 억원 for unsettled
   const marginPoints = generateDailySeries({
     seed: 101,
-    days: 1460,
+    days: 1095,
     startValue: 18.4,
-    endValue: 24.61,
+    endValue: 24.2,
     min: 15.0,
     max: 39.5,
     volatility: 0.45,
     peakAt: 0.82,
     peakBoost: 15.5,
   });
-  marginPoints[marginPoints.length - 2].value = 24.57;
+  marginPoints[marginPoints.length - 2].value = 24.16;
 
   const depositPoints = generateDailySeries({
     seed: 202,
-    days: 1460,
+    days: 1095,
     startValue: 53.2,
     endValue: 91.58,
     min: 44.0,
@@ -201,32 +198,6 @@ export function createSeedKofiaBundle() {
   });
   depositPoints[depositPoints.length - 2].value = 90.47;
 
-  const unsettledPoints = generateDailySeries({
-    seed: 303,
-    days: 1460,
-    startValue: 9400,
-    endValue: 8813.0,
-    min: 6800,
-    max: 21500,
-    volatility: 820,
-    peakAt: 0.85,
-    peakBoost: 6200,
-  });
-  unsettledPoints[unsettledPoints.length - 2].value = 8493.2;
-
-  const futuresPoints = generateDailySeries({
-    seed: 404,
-    days: 1460,
-    startValue: 14.2,
-    endValue: 32.35,
-    min: 11.5,
-    max: 62.0,
-    volatility: 1.05,
-    peakAt: 0.83,
-    peakBoost: 27.0,
-  });
-  futuresPoints[futuresPoints.length - 2].value = 31.1;
-
   const lastDate = formatKstDotDate(marginPoints[marginPoints.length - 1].time);
   const label = `${lastDate} 기준 · 일별 공표 자료`;
 
@@ -236,30 +207,62 @@ export function createSeedKofiaBundle() {
       marginPoints,
       label,
       "fallback",
-      "DATA_GO_KR_API_KEY 미설정 (샘플 시계열)"
+      "네이버 금융 증시자금동향 (폴백)"
     ),
     investorDeposit: buildSeriesFromPoints(
       "investorDeposit",
       depositPoints,
       label,
       "fallback",
-      "DATA_GO_KR_API_KEY 미설정 (샘플 시계열)"
-    ),
-    unsettled: buildSeriesFromPoints(
-      "unsettled",
-      unsettledPoints,
-      label,
-      "fallback",
-      "DATA_GO_KR_API_KEY 미설정 (샘플 시계열)"
-    ),
-    futuresDeposit: buildSeriesFromPoints(
-      "futuresDeposit",
-      futuresPoints,
-      label,
-      "fallback",
-      "DATA_GO_KR_API_KEY 미설정 (샘플 시계열)"
+      "네이버 금융 증시자금동향 (폴백)"
     ),
   };
+}
+
+export function createSeedUsdKrw(): IndicatorSeries {
+  const points = generateDailySeries({
+    seed: 311,
+    days: 1825,
+    startValue: 1290,
+    endValue: 1312.32,
+    min: 1180,
+    max: 1480,
+    volatility: 7.5,
+    peakAt: 0.74,
+    peakBoost: 95,
+  });
+  points[points.length - 2].value = 1318.1;
+  const lastDate = formatKstDotDate(points[points.length - 1].time);
+  return buildSeriesFromPoints(
+    "usdKrw",
+    points,
+    `${lastDate} 기준 · 일별 환율`,
+    "fallback",
+    "원/달러 환율 (폴백)"
+  );
+}
+
+export function createSeedUs10y(): IndicatorSeries {
+  const points = generateDailySeries({
+    seed: 412,
+    days: 1825,
+    startValue: 3.65,
+    endValue: 5.01,
+    min: 1.5,
+    max: 5.4,
+    volatility: 0.06,
+    peakAt: 0.85,
+    peakBoost: 0.35,
+  });
+  points[points.length - 2].value = 5.08;
+  const lastDate = formatKstDotDate(points[points.length - 1].time);
+  return buildSeriesFromPoints(
+    "us10y",
+    points,
+    `${lastDate} 미국 거래일 · 종가`,
+    "fallback",
+    "FRED DGS10 (폴백)"
+  );
 }
 
 export function createSeedFearGreed(): IndicatorSeries {
@@ -281,7 +284,7 @@ export function createSeedFearGreed(): IndicatorSeries {
     points,
     `${formatKstShortDateTime(lastTs)} 기준`,
     "fallback",
-    "CNN Fear & Greed (샘플 폴백)",
+    "CNN Fear & Greed (폴백)",
     classifyFearGreed(32.0)
   );
 }
@@ -305,7 +308,7 @@ export function createSeedVix(): IndicatorSeries {
     points,
     `${formatKstDotDate(lastTs)} 미국 거래일 · 종가`,
     "fallback",
-    "CBOE VIX (샘플 폴백)"
+    "CBOE VIX (폴백)"
   );
 }
 
@@ -335,35 +338,35 @@ export function createSeedDram(): DramSeriesMap {
     {
       key: "DDR5 16GB",
       seed: 702,
-      start: 310,
-      end: 782.5,
-      prev: 814.2,
-      min: 240,
-      max: 1180,
-      vol: 18,
-      peakBoost: 360,
+      start: 140,
+      end: 244.0,
+      prev: 244.34,
+      min: 110,
+      max: 340,
+      vol: 6,
+      peakBoost: 85,
     },
     {
       key: "DDR4 16GB",
       seed: 703,
-      start: 245,
-      end: 412.0,
-      prev: 421.8,
-      min: 180,
-      max: 620,
-      vol: 11,
-      peakBoost: 180,
+      start: 98,
+      end: 162.663,
+      prev: 163.05,
+      min: 75,
+      max: 240,
+      vol: 4.5,
+      peakBoost: 55,
     },
     {
-      key: "DDR4 8GB",
+      key: "DDR5 16Gb",
       seed: 704,
-      start: 128,
-      end: 204.5,
-      prev: 207.9,
-      min: 95,
-      max: 310,
-      vol: 6,
-      peakBoost: 92,
+      start: 28,
+      end: 56.5,
+      prev: 57.1,
+      min: 18,
+      max: 88,
+      vol: 1.8,
+      peakBoost: 24,
     },
   ];
 
@@ -371,13 +374,13 @@ export function createSeedDram(): DramSeriesMap {
   for (const cfg of configs) {
     const pts = generateDailySeries({
       seed: cfg.seed,
-      days: 1095,
+      days: 365,
       startValue: cfg.start,
       endValue: cfg.end,
       min: cfg.min,
       max: cfg.max,
       volatility: cfg.vol,
-      peakAt: 0.88,
+      peakAt: 0.85,
       peakBoost: cfg.peakBoost,
     });
     pts[pts.length - 2].value = cfg.prev;
@@ -387,7 +390,7 @@ export function createSeedDram(): DramSeriesMap {
       pts,
       `${formatKstDotDate(lastTs)} 기준 · 모듈 현물가격`,
       "fallback",
-      "DRAMeXchange/TrendForce (샘플·커스텀 피드 지원)"
+      "DRAMeXchange (폴백)"
     );
   }
 
@@ -423,7 +426,7 @@ export function createSeedHanRiver(): HanRiverSeriesMap {
       pts,
       `${formatKstShortDateTime(lastTs)} 측정`,
       "fallback",
-      "서울시 한강 수온 (샘플 폴백)"
+      "서울시 한강 수온 (폴백)"
     );
   }
 
@@ -441,6 +444,8 @@ export function createSeedDashboard(): DashboardPayload {
     updatedAtKst: formatKstDateTime(now),
     indicators: {
       ...kofia,
+      usdKrw: createSeedUsdKrw(),
+      us10y: createSeedUs10y(),
       fearGreed: createSeedFearGreed(),
       vix: createSeedVix(),
     },

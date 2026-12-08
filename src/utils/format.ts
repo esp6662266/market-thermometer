@@ -42,11 +42,17 @@ export function formatTrillionDelta(changeTrillion: number, changePercent: numbe
   return `${sign}${abs.toFixed(2)}조원 (${pctSign}${changePercent.toFixed(2)}%)`;
 }
 
-export function formatEokDelta(changeEok: number, changePercent: number): string {
-  const sign = changeEok >= 0 ? "+" : "-";
-  const abs = Math.abs(changeEok);
+export function formatWonDelta(change: number, changePercent: number): string {
+  const sign = change >= 0 ? "+" : "";
   const pctSign = changePercent >= 0 ? "+" : "";
-  return `${sign}${abs.toFixed(1)}억원 (${pctSign}${changePercent.toFixed(2)}%)`;
+  return `${sign}${change.toFixed(2)}원 (${pctSign}${changePercent.toFixed(2)}%)`;
+}
+
+export function formatBpDelta(changePctPoint: number): string {
+  const sign = changePctPoint >= 0 ? "+" : "";
+  const bp = Math.round(changePctPoint * 100);
+  const bpSign = bp >= 0 ? "+" : "";
+  return `${sign}${changePctPoint.toFixed(2)}%p (${bpSign}${bp}bp)`;
 }
 
 export function formatPointDelta(change: number, changePercent: number): string {

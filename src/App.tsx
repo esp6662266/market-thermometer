@@ -3,9 +3,10 @@ import { Gauge, RefreshCw, Waves } from "lucide-react";
 import { IndicatorCard } from "./components/IndicatorCard";
 import type { DashboardPayload, IndicatorSeries } from "./types/indicators";
 import {
-  formatEokDelta,
+  formatBpDelta,
   formatPointDelta,
   formatTrillionDelta,
+  formatWonDelta,
 } from "./utils/format";
 import { createSeedDashboard } from "../netlify/functions/lib/seedData";
 
@@ -51,7 +52,6 @@ export function App() {
       setData(json);
       setApiConnected(true);
     } catch {
-      // Plain Vite dev without Netlify Functions falls back cleanly to local seed
       setApiConnected(false);
     } finally {
       setLoading(false);
@@ -76,8 +76,8 @@ export function App() {
   const liveCount = [
     data.indicators.marginLoan,
     data.indicators.investorDeposit,
-    data.indicators.unsettled,
-    data.indicators.futuresDeposit,
+    data.indicators.usdKrw,
+    data.indicators.us10y,
     data.indicators.fearGreed,
     data.indicators.vix,
     activeDram,
@@ -90,7 +90,7 @@ export function App() {
         <div className="top-bar-left">
           <h1 className="brand-title">시장 온도계</h1>
           <p className="brand-sub">
-            전체 지표 · 빚투 · 투자자예탁금 · 미수금 · 선물예수금 · 공포·탐욕 · VIX · DRAM · 한강수온
+            전체 지표 · 빚투 · 투자자예탁금 · 원/달러 · 미 10년물 · 공포·탐욕 · VIX · DRAM · 한강수온
           </p>
         </div>
 
@@ -115,7 +115,7 @@ export function App() {
         <section className="section-head">
           <h2 className="section-title">시장 온도계</h2>
           <p className="section-desc">
-            증시 심리와 자금 흐름, DRAM 가격과 한강 수온을 한눈에
+            증시 심리와 자금 흐름, 환율·금리, DRAM 가격과 한강 수온을 한눈에
           </p>
         </section>
 
@@ -151,6 +151,7 @@ export function App() {
           {/* 2. 투자자예탁금 */}
           <IndicatorCard
             title="투자자예탁금"
+            subtitle="고객예탁금"
             series={data.indicators.investorDeposit}
             accentColor="#8b5cf6"
             ranges={["1m", "3m", "1y", "3y", "all"]}
@@ -172,54 +173,55 @@ export function App() {
             )}
           />
 
-          {/* 3. 미수금 (위탁매매 미수금) */}
+          {/* 3. 원/달러 환율 */}
           <IndicatorCard
-            title="미수금"
-            subtitle="위탁매매 미수금"
-            series={data.indicators.unsettled}
+            title="원/달러 환율"
+            subtitle="USD/KRW"
+            series={data.indicators.usdKrw}
             accentColor="#f59e0b"
-            ranges={["1m", "3m", "1y", "3y", "all"]}
-            defaultRange="3y"
-            axisFormatter={(v) =>
-              v >= 10000 ? `${(v / 10000).toFixed(2)}조원` : `${v.toFixed(1)}억원`
-            }
+            ranges={["1m", "3m", "1y", "3y", "5y"]}
+            defaultRange="1y"
+            axisFormatter={(v) => `${v.toLocaleString("en-US", { maximumFractionDigits: 1 })}원`}
             renderHeroValue={(s) => (
               <span className="hero-num">
-                {s.latestValue.toFixed(1)}
-                <span className="hero-unit">억원</span>
+                {s.latestValue.toLocaleString("en-US", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+                <span className="hero-unit-sm"> 원</span>
               </span>
             )}
             renderDelta={(s) => (
               <span className="delta-line">
                 <span className={deltaToneClass(s.change)}>
-                  {formatEokDelta(s.change, s.changePercent)}
+                  {formatWonDelta(s.change, s.changePercent)}
                 </span>
-                <span className="delta-suffix">전 관측일 대비</span>
+                <span className="delta-suffix">전 거래일 대비</span>
               </span>
             )}
           />
 
-          {/* 4. 선물예수금 (장내파생상품 거래예수금) */}
+          {/* 4. 미국 10년물 국채금리 */}
           <IndicatorCard
-            title="선물예수금"
-            subtitle="장내파생상품 거래예수금"
-            series={data.indicators.futuresDeposit}
+            title="미국 10년물 국채금리"
+            subtitle="US 10Y Yield"
+            series={data.indicators.us10y}
             accentColor="#38bdf8"
-            ranges={["1m", "3m", "1y", "3y", "all"]}
-            defaultRange="3y"
-            axisFormatter={(v) => `${v.toFixed(2)}조원`}
+            ranges={["1m", "3m", "1y", "3y", "5y"]}
+            defaultRange="1y"
+            axisFormatter={(v) => `${v.toFixed(2)}%`}
             renderHeroValue={(s) => (
               <span className="hero-num">
                 {s.latestValue.toFixed(2)}
-                <span className="hero-unit">조원</span>
+                <span className="hero-unit-sm"> %</span>
               </span>
             )}
             renderDelta={(s) => (
               <span className="delta-line">
                 <span className={deltaToneClass(s.change)}>
-                  {formatTrillionDelta(s.change, s.changePercent)}
+                  {formatBpDelta(s.change)}
                 </span>
-                <span className="delta-suffix">전 관측일 대비</span>
+                <span className="delta-suffix">전 거래일 대비</span>
               </span>
             )}
           />
@@ -287,7 +289,7 @@ export function App() {
             title="DRAM 가격"
             series={activeDram}
             accentColor="#38bdf8"
-            ranges={["1m", "3m", "1y", "3y", "all"]}
+            ranges={["1m", "3m", "1y", "all"]}
             defaultRange="1y"
             selector={{
               value: dramVariant,

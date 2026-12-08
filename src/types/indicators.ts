@@ -1,8 +1,8 @@
 export type IndicatorId =
   | "marginLoan"
   | "investorDeposit"
-  | "unsettled"
-  | "futuresDeposit"
+  | "usdKrw"
+  | "us10y"
   | "fearGreed"
   | "vix"
   | "dram"
@@ -52,8 +52,8 @@ export interface DashboardPayload {
   indicators: {
     marginLoan: IndicatorSeries;
     investorDeposit: IndicatorSeries;
-    unsettled: IndicatorSeries;
-    futuresDeposit: IndicatorSeries;
+    usdKrw: IndicatorSeries;
+    us10y: IndicatorSeries;
     fearGreed: IndicatorSeries;
     vix: IndicatorSeries;
   };

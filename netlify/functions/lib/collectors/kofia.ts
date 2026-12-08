@@ -8,17 +8,14 @@ import {
 export interface KofiaBundle {
   marginLoan: IndicatorSeries;
   investorDeposit: IndicatorSeries;
-  unsettled: IndicatorSeries;
-  futuresDeposit: IndicatorSeries;
 }
 
-interface DataGoKrItem {
-  basDt?: string; // YYYYMMDD
-  crdtTrdFncgBal?: string; // 신용거래융자 잔고 (백만원 or 원)
-  invrDpsgAmt?: string; // 투자자예탁금
-  cnsgnTrdUnstlAmt?: string; // 위탁매매 미수금
-  futsDpsgAmt?: string; // 장내파생상품 거래예수금
-  [key: string]: string | undefined;
+interface NaverDepositRow {
+  bizdate?: string; // YYYYMMDD
+  customerDeposit?: string; // 억원
+  customerDepositDiff?: string;
+  creditLoan?: string; // 억원
+  creditLoanDiff?: string;
 }
 
 function parseYyyymmddToUtcSec(yyyymmdd: string): number | null {
@@ -29,130 +26,89 @@ function parseYyyymmddToUtcSec(yyyymmdd: string): number | null {
   return Math.floor(Date.UTC(y, m, d) / 1000);
 }
 
-/** Normalize KRW/million-KRW amounts into 조원 (trillion KRW) or 억원 (100M KRW) */
-function toTrillionKrw(raw: number): number {
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
-  // If raw is in 원 (> 1e11)
-  if (raw > 1e11) return Number((raw / 1e12).toFixed(3));
-  // If raw is in 백만원 (> 1e5)
-  if (raw > 1e5) return Number((raw / 1e6).toFixed(3));
-  // If raw is in 억원 (> 1e3)
-  if (raw > 1e3) return Number((raw / 1e4).toFixed(3));
-  return Number(raw.toFixed(3));
-}
-
-function toHundredMillionKrw(raw: number): number {
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
-  // If raw is in 원 (> 1e10)
-  if (raw > 1e10) return Number((raw / 1e8).toFixed(1));
-  // If raw is in 백만원 (> 1e4)
-  if (raw > 1e4) return Number((raw / 100).toFixed(1));
-  return Number(raw.toFixed(1));
-}
-
+/**
+ * Fetches 빚투(신용잔고) & 투자자예탁금 directly from Naver Stock public JSON endpoint.
+ * Zero API key required; fetches 8 pages x 100 rows (~3+ years of daily KOFIA data).
+ */
 export async function collectKofia(
-  apiKey: string | undefined,
   previous?: KofiaBundle
 ): Promise<KofiaBundle> {
-  if (!apiKey) {
-    return previous ?? createSeedKofiaBundle();
-  }
-
   try {
-    const endpoint = new URL(
-      "https://apis.data.go.kr/1160100/service/GetStockMarketFundTrendService/getMarketFundTrend"
+    const pageIndices = [0, 1, 2, 3, 4, 5, 6, 7];
+    const responses = await Promise.allSettled(
+      pageIndices.map(async (startIdx) => {
+        const url = `https://stock.naver.com/api/domestic/market/trendDeposit?startIdx=${startIdx}&pageSize=100`;
+        const res = await fetch(url, {
+          signal: AbortSignal.timeout(7000),
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            Accept: "application/json",
+            Referer: "https://finance.naver.com/sise/sise_deposit.naver",
+          },
+        });
+        if (!res.ok) throw new Error(`Naver deposit HTTP ${res.status}`);
+        const json = (await res.json()) as { content?: NaverDepositRow[] };
+        return json.content ?? [];
+      })
     );
-    endpoint.searchParams.set("serviceKey", apiKey);
-    endpoint.searchParams.set("resultType", "json");
-    endpoint.searchParams.set("numOfRows", "1200");
-    endpoint.searchParams.set("pageNo", "1");
 
-    const res = await fetch(endpoint.toString(), {
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: "application/json" },
-    });
+    const marginMap = new Map<number, number>();
+    const depositMap = new Map<number, number>();
 
-    if (!res.ok) {
-      throw new Error(`data.go.kr HTTP ${res.status}`);
+    for (const r of responses) {
+      if (r.status !== "fulfilled") continue;
+      for (const row of r.value) {
+        const ts = row.bizdate ? parseYyyymmddToUtcSec(row.bizdate) : null;
+        if (ts === null) continue;
+
+        const creditEok = Number(row.creditLoan);
+        const depositEok = Number(row.customerDeposit);
+
+        if (Number.isFinite(creditEok) && creditEok > 0) {
+          // 억원 -> 조원
+          marginMap.set(ts, Number((creditEok / 10000).toFixed(4)));
+        }
+        if (Number.isFinite(depositEok) && depositEok > 0) {
+          // 억원 -> 조원
+          depositMap.set(ts, Number((depositEok / 10000).toFixed(4)));
+        }
+      }
     }
 
-    const json = (await res.json()) as {
-      response?: { body?: { items?: { item?: DataGoKrItem[] | DataGoKrItem } } };
-    };
-    const rawItems = json?.response?.body?.items?.item;
-    const items = Array.isArray(rawItems)
-      ? rawItems
-      : rawItems
-        ? [rawItems]
-        : [];
+    const marginPts: TimePoint[] = Array.from(marginMap.entries())
+      .map(([time, value]) => ({ time, value }))
+      .sort((a, b) => a.time - b.time);
 
-    if (items.length < 2) {
-      throw new Error("data.go.kr returned insufficient items");
+    const depositPts: TimePoint[] = Array.from(depositMap.entries())
+      .map(([time, value]) => ({ time, value }))
+      .sort((a, b) => a.time - b.time);
+
+    if (marginPts.length < 10 || depositPts.length < 10) {
+      throw new Error("Naver deposit returned insufficient rows");
     }
 
-    const marginPts: TimePoint[] = [];
-    const depositPts: TimePoint[] = [];
-    const unsettledPts: TimePoint[] = [];
-    const futuresPts: TimePoint[] = [];
-
-    for (const row of items) {
-      const ts = row.basDt ? parseYyyymmddToUtcSec(row.basDt) : null;
-      if (!ts) continue;
-
-      const marginRaw = Number(
-        row.crdtTrdFncgBal ?? row.crdTrFncgBal ?? row.crdtFncgBal ?? 0
-      );
-      const depositRaw = Number(
-        row.invrDpsgAmt ?? row.invstDpsgAmt ?? row.custDpsgAmt ?? 0
-      );
-      const unsettledRaw = Number(
-        row.cnsgnTrdUnstlAmt ?? row.unclctAmt ?? row.cnsgUnstlAmt ?? 0
-      );
-      const futuresRaw = Number(
-        row.futsDpsgAmt ?? row.drvDpsgAmt ?? row.exchDrvDpsgAmt ?? 0
-      );
-
-      if (marginRaw > 0) marginPts.push({ time: ts, value: toTrillionKrw(marginRaw) });
-      if (depositRaw > 0) depositPts.push({ time: ts, value: toTrillionKrw(depositRaw) });
-      if (unsettledRaw > 0)
-        unsettledPts.push({ time: ts, value: toHundredMillionKrw(unsettledRaw) });
-      if (futuresRaw > 0) futuresPts.push({ time: ts, value: toTrillionKrw(futuresRaw) });
-    }
-
-    const fallback = previous ?? createSeedKofiaBundle();
-    const buildOrFallback = (
-      id: "marginLoan" | "investorDeposit" | "unsettled" | "futuresDeposit",
-      pts: TimePoint[],
-      fb: IndicatorSeries
-    ): IndicatorSeries => {
-      if (pts.length < 2) return fb;
-      const sorted = pts.sort((a, b) => a.time - b.time);
-      const lastDate = formatKstDotDate(sorted[sorted.length - 1].time);
-      return buildSeriesFromPoints(
-        id,
-        sorted,
-        `${lastDate} 기준 · 일별 공표 자료`,
-        "live",
-        "공공데이터포털 금융위원회 증권시장 자금동향"
-      );
-    };
+    const marginDate = formatKstDotDate(marginPts[marginPts.length - 1].time);
+    const depositDate = formatKstDotDate(depositPts[depositPts.length - 1].time);
 
     return {
-      marginLoan: buildOrFallback("marginLoan", marginPts, fallback.marginLoan),
-      investorDeposit: buildOrFallback(
+      marginLoan: buildSeriesFromPoints(
+        "marginLoan",
+        marginPts,
+        `${marginDate} 기준 · 일별 공표 자료`,
+        "live",
+        "네이버 금융 증시자금동향 (금융투자협회)"
+      ),
+      investorDeposit: buildSeriesFromPoints(
         "investorDeposit",
         depositPts,
-        fallback.investorDeposit
-      ),
-      unsettled: buildOrFallback("unsettled", unsettledPts, fallback.unsettled),
-      futuresDeposit: buildOrFallback(
-        "futuresDeposit",
-        futuresPts,
-        fallback.futuresDeposit
+        `${depositDate} 기준 · 일별 공표 자료`,
+        "live",
+        "네이버 금융 증시자금동향 (금융투자협회)"
       ),
     };
   } catch (err) {
-    console.warn("[collector:kofia] failed, using fallback:", err);
+    console.warn("[collector:kofia] Naver deposit failed, using fallback:", err);
     return previous ?? createSeedKofiaBundle();
   }
 }
