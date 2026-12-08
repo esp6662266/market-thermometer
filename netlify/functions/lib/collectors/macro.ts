@@ -1,12 +1,21 @@
-import type { IndicatorSeries, TimePoint } from "../../../../src/types/indicators.ts";
+import type {
+  IndicatorSeries,
+  TimePoint,
+  UsIndexSeriesMap,
+} from "../../../../src/types/indicators.ts";
 import {
   buildSeriesFromPoints,
   createSeedUs10y,
+  createSeedUsIndex,
   createSeedUsdKrw,
+  createSeedWti,
   formatKstDotDate,
 } from "../seedData.ts";
 
-async function fetchFredCsv(seriesId: string, years = 6): Promise<TimePoint[]> {
+export async function fetchFredCsv(
+  seriesId: string,
+  years = 6
+): Promise<TimePoint[]> {
   const url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(
     seriesId
   )}`;
@@ -108,7 +117,6 @@ export async function collectUsdKrw(
 
 /**
  * Fetches US 10-Year Treasury Constant Maturity Rate (DGS10) from FRED public CSV.
- * Zero API key required.
  */
 export async function collectUs10y(
   previous?: IndicatorSeries
@@ -128,4 +136,72 @@ export async function collectUs10y(
     console.warn("[collector:us10y] FRED DGS10 failed, using fallback:", err);
     return previous ?? createSeedUs10y();
   }
+}
+
+/**
+ * Fetches WTI Crude Oil Spot Price (DCOILWTICO) from FRED public CSV.
+ */
+export async function collectWti(
+  previous?: IndicatorSeries
+): Promise<IndicatorSeries> {
+  try {
+    const points = await fetchFredCsv("DCOILWTICO", 6);
+    if (points.length < 10) throw new Error("FRED DCOILWTICO returned too few points");
+    const lastDate = formatKstDotDate(points[points.length - 1].time);
+    return buildSeriesFromPoints(
+      "wti",
+      points,
+      `${lastDate} 기준 · WTI 현물`,
+      "live",
+      "FRED 공식 CSV (DCOILWTICO)"
+    );
+  } catch (err) {
+    console.warn("[collector:wti] FRED DCOILWTICO failed, using fallback:", err);
+    return previous ?? createSeedWti();
+  }
+}
+
+/**
+ * Fetches S&P 500 (SP500) and Nasdaq Composite (NASDAQCOM) from FRED public CSV.
+ */
+export async function collectUsIndex(
+  previous?: UsIndexSeriesMap
+): Promise<UsIndexSeriesMap> {
+  const base = previous ?? createSeedUsIndex();
+
+  const [spRes, ndqRes] = await Promise.allSettled([
+    fetchFredCsv("SP500", 6),
+    fetchFredCsv("NASDAQCOM", 6),
+  ]);
+
+  const indices: Record<string, IndicatorSeries> = { ...base.indices };
+
+  if (spRes.status === "fulfilled" && spRes.value.length >= 10) {
+    const pts = spRes.value;
+    const lastDate = formatKstDotDate(pts[pts.length - 1].time);
+    indices["S&P 500"] = buildSeriesFromPoints(
+      "usIndex",
+      pts,
+      `${lastDate} 미국 거래일 · 종가`,
+      "live",
+      "FRED 공식 CSV (SP500)"
+    );
+  }
+
+  if (ndqRes.status === "fulfilled" && ndqRes.value.length >= 10) {
+    const pts = ndqRes.value;
+    const lastDate = formatKstDotDate(pts[pts.length - 1].time);
+    indices["나스닥"] = buildSeriesFromPoints(
+      "usIndex",
+      pts,
+      `${lastDate} 미국 거래일 · 종가`,
+      "live",
+      "FRED 공식 CSV (NASDAQCOM)"
+    );
+  }
+
+  return {
+    defaultIndex: base.defaultIndex,
+    indices,
+  };
 }

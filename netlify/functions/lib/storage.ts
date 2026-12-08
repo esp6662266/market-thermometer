@@ -2,7 +2,7 @@ import { getStore } from "@netlify/blobs";
 import type { DashboardPayload } from "../../../src/types/indicators.ts";
 
 const STORE_NAME = "market-thermometer";
-const PAYLOAD_KEY = "dashboard-latest-v2";
+const PAYLOAD_KEY = "dashboard-latest-v3";
 
 let memoryFallback: { payload: DashboardPayload; savedAt: number } | null = null;
 

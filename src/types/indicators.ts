@@ -5,6 +5,10 @@ export type IndicatorId =
   | "us10y"
   | "fearGreed"
   | "vix"
+  | "usIndex"
+  | "sox"
+  | "wti"
+  | "btc"
   | "dram"
   | "hanRiver";
 
@@ -36,6 +40,16 @@ export interface IndicatorSeries {
   points: TimePoint[];
 }
 
+export interface UsIndexSeriesMap {
+  defaultIndex: string;
+  indices: Record<string, IndicatorSeries>;
+}
+
+export interface BtcSeriesMap {
+  defaultCurrency: string;
+  currencies: Record<string, IndicatorSeries>;
+}
+
 export interface DramSeriesMap {
   defaultVariant: string;
   variants: Record<string, IndicatorSeries>;
@@ -56,7 +70,11 @@ export interface DashboardPayload {
     us10y: IndicatorSeries;
     fearGreed: IndicatorSeries;
     vix: IndicatorSeries;
+    sox: IndicatorSeries;
+    wti: IndicatorSeries;
   };
+  usIndex: UsIndexSeriesMap;
+  btc: BtcSeriesMap;
   dram: DramSeriesMap;
   hanRiver: HanRiverSeriesMap;
 }

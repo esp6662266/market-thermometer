@@ -1,10 +1,12 @@
 import type {
+  BtcSeriesMap,
   DashboardPayload,
   DramSeriesMap,
   HanRiverSeriesMap,
   IndicatorId,
   IndicatorSeries,
   TimePoint,
+  UsIndexSeriesMap,
 } from "../../../src/types/indicators.ts";
 
 /** Deterministic pseudo-random generator so fallback series stay stable across reloads */
@@ -436,6 +438,146 @@ export function createSeedHanRiver(): HanRiverSeriesMap {
   };
 }
 
+export function createSeedSox(): IndicatorSeries {
+  const points = generateDailySeries({
+    seed: 621,
+    days: 730,
+    startValue: 5200,
+    endValue: 8991.85,
+    min: 3900,
+    max: 11500,
+    volatility: 145,
+    peakAt: 0.85,
+    peakBoost: 1600,
+  });
+  points[points.length - 2].value = 9362.49;
+  const lastDate = formatKstDotDate(points[points.length - 1].time);
+  return buildSeriesFromPoints(
+    "sox",
+    points,
+    `${lastDate} 미국 거래일 · 종가`,
+    "fallback",
+    "필라델피아 반도체 지수 (폴백)"
+  );
+}
+
+export function createSeedWti(): IndicatorSeries {
+  const points = generateDailySeries({
+    seed: 622,
+    days: 1825,
+    startValue: 74.5,
+    endValue: 86.72,
+    min: 55,
+    max: 118,
+    volatility: 1.8,
+    peakAt: 0.72,
+    peakBoost: 14,
+  });
+  points[points.length - 2].value = 85.4;
+  const lastDate = formatKstDotDate(points[points.length - 1].time);
+  return buildSeriesFromPoints(
+    "wti",
+    points,
+    `${lastDate} 기준 · 현물가`,
+    "fallback",
+    "FRED DCOILWTICO (폴백)"
+  );
+}
+
+export function createSeedUsIndex(): UsIndexSeriesMap {
+  const spPoints = generateDailySeries({
+    seed: 631,
+    days: 1825,
+    startValue: 4500,
+    endValue: 7222.54,
+    min: 3800,
+    max: 7600,
+    volatility: 48,
+  });
+  spPoints[spPoints.length - 2].value = 7180.1;
+
+  const ndqPoints = generateDailySeries({
+    seed: 632,
+    days: 1825,
+    startValue: 14200,
+    endValue: 23826.04,
+    min: 11200,
+    max: 25200,
+    volatility: 210,
+  });
+  ndqPoints[ndqPoints.length - 2].value = 23650.2;
+
+  const lastDate = formatKstDotDate(spPoints[spPoints.length - 1].time);
+  return {
+    defaultIndex: "S&P 500",
+    indices: {
+      "S&P 500": buildSeriesFromPoints(
+        "usIndex",
+        spPoints,
+        `${lastDate} 미국 거래일 · 종가`,
+        "fallback",
+        "FRED SP500 (폴백)"
+      ),
+      나스닥: buildSeriesFromPoints(
+        "usIndex",
+        ndqPoints,
+        `${lastDate} 미국 거래일 · 종가`,
+        "fallback",
+        "FRED NASDAQCOM (폴백)"
+      ),
+    },
+  };
+}
+
+export function createSeedBtc(): BtcSeriesMap {
+  const usdPoints = generateDailySeries({
+    seed: 641,
+    days: 730,
+    startValue: 62000,
+    endValue: 47815.6,
+    min: 38000,
+    max: 115000,
+    volatility: 1650,
+    peakAt: 0.65,
+    peakBoost: 36000,
+  });
+  usdPoints[usdPoints.length - 2].value = 47400.0;
+
+  const krwPoints = generateDailySeries({
+    seed: 642,
+    days: 365,
+    startValue: 84000000,
+    endValue: 64251000,
+    min: 52000000,
+    max: 155000000,
+    volatility: 2100000,
+    peakAt: 0.62,
+    peakBoost: 45000000,
+  });
+  krwPoints[krwPoints.length - 2].value = 63800000;
+
+  const lastDate = formatKstDotDate(usdPoints[usdPoints.length - 1].time);
+  return {
+    defaultCurrency: "BTC/USD",
+    currencies: {
+      "BTC/USD": buildSeriesFromPoints(
+        "btc",
+        usdPoints,
+        `${lastDate} 기준 · 일봉`,
+        "fallback",
+        "Kraken XBT/USD (폴백)"
+      ),
+      "BTC/KRW": buildSeriesFromPoints(
+        "btc",
+        krwPoints,
+        `${lastDate} 기준 · 업비트 일봉`,
+        "fallback",
+        "Upbit KRW-BTC (폴백)"
+      ),
+    },
+  };
+}
+
 export function createSeedDashboard(): DashboardPayload {
   const now = new Date();
   const kofia = createSeedKofiaBundle();
@@ -448,7 +590,11 @@ export function createSeedDashboard(): DashboardPayload {
       us10y: createSeedUs10y(),
       fearGreed: createSeedFearGreed(),
       vix: createSeedVix(),
+      sox: createSeedSox(),
+      wti: createSeedWti(),
     },
+    usIndex: createSeedUsIndex(),
+    btc: createSeedBtc(),
     dram: createSeedDram(),
     hanRiver: createSeedHanRiver(),
   };

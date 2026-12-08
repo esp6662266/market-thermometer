@@ -3,7 +3,13 @@ import { collectDram } from "./collectors/dram.ts";
 import { collectFearGreed } from "./collectors/fearGreed.ts";
 import { collectHanRiver } from "./collectors/hanRiver.ts";
 import { collectKofia } from "./collectors/kofia.ts";
-import { collectUs10y, collectUsdKrw } from "./collectors/macro.ts";
+import {
+  collectUs10y,
+  collectUsIndex,
+  collectUsdKrw,
+  collectWti,
+} from "./collectors/macro.ts";
+import { collectBtc, collectSox } from "./collectors/markets.ts";
 import { collectVix } from "./collectors/vix.ts";
 import { createSeedDashboard, formatKstDateTime } from "./seedData.ts";
 import { readCachedDashboard, writeCachedDashboard } from "./storage.ts";
@@ -32,6 +38,10 @@ export async function collectAllIndicators(): Promise<DashboardPayload> {
     us10yRes,
     fearGreedRes,
     vixRes,
+    usIndexRes,
+    soxRes,
+    wtiRes,
+    btcRes,
     dramRes,
     hanRiverRes,
   ] = await Promise.allSettled([
@@ -43,6 +53,10 @@ export async function collectAllIndicators(): Promise<DashboardPayload> {
     collectUs10y(prev.indicators.us10y),
     collectFearGreed(prev.indicators.fearGreed),
     collectVix(fredApiKey, prev.indicators.vix),
+    collectUsIndex(prev.usIndex),
+    collectSox(prev.indicators.sox),
+    collectWti(prev.indicators.wti),
+    collectBtc(prev.btc),
     collectDram(prev.dram),
     collectHanRiver(seoulApiKey, prev.hanRiver),
   ]);
@@ -74,7 +88,12 @@ export async function collectAllIndicators(): Promise<DashboardPayload> {
           ? fearGreedRes.value
           : prev.indicators.fearGreed,
       vix: vixRes.status === "fulfilled" ? vixRes.value : prev.indicators.vix,
+      sox: soxRes.status === "fulfilled" ? soxRes.value : prev.indicators.sox,
+      wti: wtiRes.status === "fulfilled" ? wtiRes.value : prev.indicators.wti,
     },
+    usIndex:
+      usIndexRes.status === "fulfilled" ? usIndexRes.value : prev.usIndex,
+    btc: btcRes.status === "fulfilled" ? btcRes.value : prev.btc,
     dram: dramRes.status === "fulfilled" ? dramRes.value : prev.dram,
     hanRiver:
       hanRiverRes.status === "fulfilled" ? hanRiverRes.value : prev.hanRiver,

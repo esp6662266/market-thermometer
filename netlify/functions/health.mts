@@ -21,6 +21,16 @@ export default async () => {
             us10y: cached.payload.indicators.us10y.source,
             fearGreed: cached.payload.indicators.fearGreed.source,
             vix: cached.payload.indicators.vix.source,
+            usIndex:
+              cached.payload.usIndex.indices[
+                cached.payload.usIndex.defaultIndex
+              ]?.source ?? "fallback",
+            sox: cached.payload.indicators.sox.source,
+            wti: cached.payload.indicators.wti.source,
+            btc:
+              cached.payload.btc.currencies[
+                cached.payload.btc.defaultCurrency
+              ]?.source ?? "fallback",
             dram:
               cached.payload.dram.variants[cached.payload.dram.defaultVariant]
                 ?.source ?? "fallback",
